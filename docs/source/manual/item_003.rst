@@ -83,8 +83,10 @@ What the screen provides
        message board.
    * - Camera switch
      - A ``Camera`` menu selecting the detector in use, an ``In use``
-       readback, the live ``Optics X`` position and the two ``Optics_X``
-       presets. See *Choosing the camera* below.
+       readback, the live ``Optics X`` and ``Optics Y`` positions, a
+       ``Set`` button that teaches the presets from where the stages are
+       standing, and the X and Y presets for each camera. See *Choosing
+       the camera* below.
    * - Camera (one panel each)
      - Detector status and control, exposure, acquisition and frame
        size, with the camera's prefix shown at the top. A green outline
@@ -243,7 +245,10 @@ the one in use.
 That is the whole operation. The tomoScan Python server sees the
 request and:
 
-* moves ``Optics_X`` to that camera's preset, and verifies it arrived;
+* moves ``Optics_X`` to that camera's preset to bring the camera in,
+  then ``Optics_Y`` to its preset so the field of view stays on the same
+  spot, and verifies each arrived against that stage's own retry
+  deadband;
 * repoints every camera and HDF5 plugin PV at the other areaDetector
   IOC — 47 of them;
 * reconfigures the new camera: attributes file, HDF5 layout, stream
@@ -259,16 +264,33 @@ started or stopped. ``start_tomo`` still only opens the screen. While
 the switch is in progress ``In use`` reads ``Moving`` and neither panel
 is outlined.
 
-Only ``Optics_X`` moves. The focus and camera-rotation adjustments
-(``OP_Focus_HighMag`` / ``OP_Rot_HighMag`` and the low-mag pair) belong
-to each optical system separately and are left alone, so each keeps the
-setting it was last given.
+Only ``Optics_X`` and ``Optics_Y`` move. ``Optics_Z`` is deliberately
+left out: it sets the propagation distance, which is an experiment
+parameter rather than a property of the camera. The focus and
+camera-rotation adjustments (``OP_Focus_HighMag`` / ``OP_Rot_HighMag``
+and the low-mag pair) belong to each optical system separately and are
+left alone too, so each keeps the setting it was last given.
 
-The ``Preset mm`` fields hold the ``Optics_X`` dial position for each
-camera and are editable on the screen. They are autosaved, so they
-survive an IOC restart. Change them there or with ``caput``, never by
-editing ``tomoScan.substitutions`` — autosave restores the saved value
-at boot and the substitution is ignored.
+The ``Preset`` fields hold the dial positions each camera is moved to:
+an X and a Y for the ORCA, an X and a Y for the Vieworks. They are
+editable on the screen and autosaved, so they survive an IOC restart.
+Change them on the screen, with ``Set``, or with ``caput`` — never by
+editing ``tomoScan.substitutions``, because autosave restores the saved
+value at boot and the substitution is ignored.
+
+``Set`` is the intended way to fill them in. A preset is a stage
+coordinate and there is nothing to compute it from: the camera has to be
+put in the beam and centred by hand, and that position written down.
+``Set`` writes it down, recording both stages at once.
+
+It always writes the preset of the camera named under ``In use`` — the
+one whose picture is live — and not the one in the ``Camera`` menu,
+which is a request and may be mid-switch. So to teach the second
+camera, select it in the menu first, align it, and then press ``Set``.
+It refuses while a switch is in progress, when the stages are between
+two presets and neither position belongs to either camera. The old and
+new values are both logged, so a preset overwritten by accident can be
+recovered from the server terminal.
 
 The switch declines rather than guesses:
 
@@ -276,21 +298,27 @@ The switch declines rather than guesses:
 * re-picking the camera already in use does nothing, and in particular
   does not move ``Optics_X``, so a position set by hand for fine
   alignment survives a server restart;
-* if ``Optics_X`` does not reach the preset — a limit, or someone
+* if either stage does not reach its preset — a limit, or someone
   hitting Stop — the prefixes are left pointing at the camera still
   physically in place, and the disagreement between the menu and
-  ``In use`` shows it on the screen.
+  ``In use`` shows it on the screen. This does leave the stages
+  part-moved, which is the lesser wrong: tomoScan pointing at a camera
+  that is not in the beam would be silent, and this is not.
 
 Progress and any refusal are logged in the tomoScan server terminal, a
 successful switch ending with ``camera switch complete``.
 
 .. warning::
 
-   **Set the presets before relying on the menu.** The ORCA preset is
-   currently a placeholder equal to the Vieworks position, so the menu
-   repoints tomoScan correctly but does not yet bring the ORCA into the
-   beam. Measure the ``Optics_X`` position for each camera and set both
-   fields first.
+   **Set the ORCA presets before relying on the menu.** Both of the
+   ORCA's presets are still placeholders holding the Vieworks position,
+   so selecting the ORCA repoints tomoScan correctly but does not bring
+   the ORCA into the beam — and that failure is silent, because the
+   stages do arrive at the position they were asked for.
+
+   The Vieworks presets need nothing: they were measured from that
+   camera and match where the stages stand. Put the ORCA in the beam,
+   centre it, and press ``Set`` with ``In use`` reading ``ORCA``.
 
 The optics metadata follows the camera
 --------------------------------------
